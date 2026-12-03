@@ -131,6 +131,22 @@ export async function fetchTelegramSendsFor(solicitationId: string): Promise<Tel
   return data as TelegramSend[]
 }
 
+// Ids of the given solicitations that have at least one active send
+// (successful and not deleted from Telegram)
+export async function fetchSentSolicitationIds(solicitationIds: string[]): Promise<Set<string>> {
+  if (solicitationIds.length === 0) return new Set()
+
+  const { data, error } = await supabase
+    .from('telegram_sends')
+    .select('solicitation_id')
+    .in('solicitation_id', solicitationIds)
+    .eq('status', 'success')
+    .is('deleted_at', null)
+
+  if (error) throw error
+  return new Set((data ?? []).map((r) => r.solicitation_id as string))
+}
+
 export interface FetchTelegramSendsOptions {
   page: number
   pageSize: number

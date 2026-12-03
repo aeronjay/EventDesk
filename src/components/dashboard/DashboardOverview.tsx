@@ -10,9 +10,11 @@ import {
   type ColorCounts,
 } from '@/lib/solicitations'
 import { getExcelDownloadSetting, fetchFieldConfigs, type ColorMapping } from '@/lib/fieldConfigs'
+import { fetchSentSolicitationIds } from '@/lib/telegram'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, ArrowUpRight, CalendarDays, Inbox } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Plus, Download, ArrowUpRight, CalendarDays, Inbox, Send } from 'lucide-react'
 import { toast } from 'sonner'
 
 const AGENDA_DAYS = 7 // today + the next 6 days
@@ -87,6 +89,7 @@ export default function DashboardOverview() {
   const [exporting, setExporting] = useState(false)
   const [colorMappings, setColorMappings] = useState<ColorMapping[]>([])
   const [colorCounts, setColorCounts] = useState<ColorCounts | null>(null)
+  const [sentIds, setSentIds] = useState<Set<string>>(new Set())
 
   const today = useMemo(() => {
     const d = new Date()
@@ -110,7 +113,12 @@ export default function DashboardOverview() {
 
         const mappings = configs.find((c) => c.field_name === 'control_number')?.color_mappings ?? []
         setColorMappings(mappings)
-        setColorCounts(await fetchControlNumberColorCounts(mappings.map((m) => m.label)))
+        const [colorCountsResult, sent] = await Promise.all([
+          fetchControlNumberColorCounts(mappings.map((m) => m.label)),
+          fetchSentSolicitationIds(upcoming.map((s) => s.id)),
+        ])
+        setColorCounts(colorCountsResult)
+        setSentIds(sent)
 
         setActiveCount(counts.active)
         setEvents(upcoming)
@@ -245,6 +253,16 @@ export default function DashboardOverview() {
                                 {s.organization_name || 'No organization'}
                               </span>
                             </span>
+                            {sentIds.has(s.id) ? (
+                              <Badge variant="success" className="shrink-0 gap-1" title="Sent to Telegram">
+                                <Send />
+                                Sent
+                              </Badge>
+                            ) : (
+                              <span className="shrink-0 text-xs text-muted-foreground/70" title="Not sent to Telegram yet">
+                                Not sent
+                              </span>
+                            )}
                             <ArrowUpRight
                               size={16}
                               className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"

@@ -13,7 +13,7 @@ import {
 import { Pencil, Trash2, X, FileText, Image as ImageIcon, File, Download, Send, Loader2, CheckCircle2, XCircle } from 'lucide-react'
 import { sendToTelegram, fetchTelegramSendsFor, isActiveSend, type TelegramSend } from '@/lib/telegram'
 import { toast } from 'sonner'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { TelegramSendConfirmDialog } from './TelegramSendConfirmDialog'
 import { TelegramDeleteConfirmDialog } from '@/components/telegram/TelegramDeleteConfirmDialog'
 import { canDeleteSolicitation, canDeleteTelegramSend } from '@/lib/permissions'
@@ -34,6 +34,8 @@ interface SolicitationDetailPanelProps {
   onDelete: (s: Solicitation) => void
   onClose: () => void
   onStatusChange?: (s: Solicitation, newStatus: string) => void
+  // Called whenever the send history loads, with whether it has an active send
+  onTelegramSentChange?: (solicitationId: string, sent: boolean) => void
 }
 
 export function SolicitationDetailPanel({
@@ -43,6 +45,7 @@ export function SolicitationDetailPanel({
   onDelete,
   onClose,
   onStatusChange,
+  onTelegramSentChange,
 }: SolicitationDetailPanelProps) {
   const { user, isSuperAdmin } = useAuth()
   const [sendingTelegram, setSendingTelegram] = useState(false)
@@ -50,11 +53,19 @@ export function SolicitationDetailPanel({
   const [telegramSends, setTelegramSends] = useState<TelegramSend[]>([])
   const [sendToDelete, setSendToDelete] = useState<TelegramSend | null>(null)
 
+  // Kept in a ref so a new callback each parent render doesn't reload the sends
+  const onTelegramSentChangeRef = useRef(onTelegramSentChange)
+  useEffect(() => {
+    onTelegramSentChangeRef.current = onTelegramSentChange
+  })
+
   const solicitationId = solicitation?.id
   const loadTelegramSends = useCallback(async () => {
     if (!solicitationId) return
     try {
-      setTelegramSends(await fetchTelegramSendsFor(solicitationId))
+      const sends = await fetchTelegramSendsFor(solicitationId)
+      setTelegramSends(sends)
+      onTelegramSentChangeRef.current?.(solicitationId, sends.some(isActiveSend))
     } catch (error) {
       console.error('Failed to load Telegram send history:', error)
     }

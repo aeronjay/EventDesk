@@ -9,6 +9,7 @@ import {
   type Solicitation,
 } from '@/lib/solicitations'
 import { fetchFieldConfigs, type FieldConfig } from '@/lib/fieldConfigs'
+import { fetchSentSolicitationIds } from '@/lib/telegram'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +40,7 @@ import {
   ChevronRight,
   X,
   Paperclip,
+  Send,
 } from 'lucide-react'
 import { SolicitationDialog } from './SolicitationDialog.tsx'
 import { SolicitationDetailPanel } from './SolicitationDetailPanel.tsx'
@@ -118,6 +120,8 @@ export default function SolicitationsPage({ showHistory = false }: { showHistory
   const [solicitations, setSolicitations] = useState<Solicitation[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([])
+  // Ids of the rows on this page that have been sent to Telegram
+  const [sentIds, setSentIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const storageKey = `qsolicit:view:${showHistory ? 'history' : 'active'}`
   const [stored] = useState(() => loadStoredView(storageKey))
@@ -190,9 +194,15 @@ export default function SolicitationsPage({ showHistory = false }: { showHistory
         }),
         fetchFieldConfigs(),
       ])
+      // The sent markers are secondary: a failure here shouldn't block the table
+      const sent = await fetchSentSolicitationIds(result.data.map((s) => s.id)).catch((err) => {
+        console.error('Failed to load Telegram sent status:', err)
+        return new Set<string>()
+      })
       setSolicitations(result.data)
       setTotalCount(result.totalCount)
       setFieldConfigs(configs)
+      setSentIds(sent)
       
       setViewingSolicitation(prev => {
         if (!prev) return null
@@ -345,6 +355,17 @@ export default function SolicitationsPage({ showHistory = false }: { showHistory
       setViewingSolicitation(s)
     }
   }
+
+  // Keeps a row's sent marker in sync after a send/delete in the detail panel
+  const handleTelegramSentChange = useCallback((id: string, sent: boolean) => {
+    setSentIds((prev) => {
+      if (prev.has(id) === sent) return prev
+      const next = new Set(prev)
+      if (sent) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
 
   const handleDeleteClick = (s: Solicitation) => {
     setDeletingSolicitation(s)
@@ -603,6 +624,15 @@ export default function SolicitationsPage({ showHistory = false }: { showHistory
                               </Badge>
                             )
                           })()}
+                          {sentIds.has(s.id) && (
+                            <span
+                              title="Sent to Telegram"
+                              aria-label="Sent to Telegram"
+                              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-green-500/15 text-green-700 dark:bg-green-500/10 dark:text-green-400"
+                            >
+                              <Send size={11} strokeWidth={2.25} className="-translate-x-px translate-y-px" />
+                            </span>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
@@ -804,6 +834,7 @@ export default function SolicitationsPage({ showHistory = false }: { showHistory
             onDelete={(s) => handleDeleteClick(s)}
             onClose={() => setViewingSolicitation(null)}
             onStatusChange={handleStatusChange}
+            onTelegramSentChange={handleTelegramSentChange}
           />
         </div>
       )}
